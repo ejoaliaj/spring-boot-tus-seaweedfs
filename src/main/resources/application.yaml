@@ -17,6 +17,10 @@ spring:
   h2:
     console:
       enabled: true
+  servlet:
+    multipart:
+      max-file-size: 300MB
+      max-request-size: 300MB
 
 # Path B settings. Must stay in sync with the tusd flags in docker-compose.yml.
 tus:

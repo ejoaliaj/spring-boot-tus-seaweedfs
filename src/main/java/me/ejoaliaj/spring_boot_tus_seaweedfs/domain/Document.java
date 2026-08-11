@@ -36,8 +36,9 @@ public class Document {
 
     /**
      * SHA-256 of the file's bytes ({@link me.ejoaliaj.spring_boot_tus_seaweedfs.util.FileFingerprint}).
-     * Deterministic per content, so it doubles as a dedup key. Null for browser uploads,
-     * where the server never sees the bytes and cannot compute it.
+     * Deterministic per content, so it doubles as a dedup key and as the tus resume key.
+     * Set whenever the bytes pass through this server; null when a client uploads straight
+     * to tusd, since then the server never sees them.
      */
     @Column(length = 64)
     private String contentHash;

@@ -47,7 +47,12 @@ public final class FileFingerprint {
         return toHex(digest.digest());
     }
 
-    private static MessageDigest newDigest() {
+    /**
+     * A fresh SHA-256 digest, for callers that hash a stream as it passes through rather
+     * than re-reading a file (see {@code StagedUpload}). Pair with {@link #toHex(byte[])}
+     * so every fingerprint in the app is produced the same way.
+     */
+    public static MessageDigest newDigest() {
         try {
             return MessageDigest.getInstance(ALGORITHM);
         } catch (NoSuchAlgorithmException e) {
@@ -56,7 +61,8 @@ public final class FileFingerprint {
         }
     }
 
-    private static String toHex(byte[] bytes) {
+    /** Hex-encodes a digest into the same lowercase form {@link #of(File)} returns. */
+    public static String toHex(byte[] bytes) {
         StringBuilder hex = new StringBuilder(bytes.length * 2);
         for (byte b : bytes) {
             hex.append(Character.forDigit((b >> 4) & 0xF, 16));

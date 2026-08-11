@@ -1,30 +1,28 @@
 package me.ejoaliaj.spring_boot_tus_seaweedfs.config;
 
-import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-import io.tus.java.client.TusURLMemoryStore;
-import io.tus.java.client.TusURLStore;
+import jakarta.annotation.PostConstruct;
 
 /**
- * Wiring for the Java-side tus client used by {@link me.ejoaliaj.spring_boot_tus_seaweedfs.service.UploadService}
- * for server-to-server uploads.
+ * JVM-wide setup for the tus client used by
+ * {@link me.ejoaliaj.spring_boot_tus_seaweedfs.service.UploadService}.
  *
- * <p>The store maps an upload fingerprint to the URL tusd assigned it. Exposing it as a
- * <strong>singleton bean</strong> — instead of creating a new one per upload — is what
- * makes resume work across separate calls: the earlier upload URL is still found on a
- * later attempt. This is the exact bug the original per-request {@code new TusURLMemoryStore()}
- * had.
- *
- * <p>Note: {@link TusURLMemoryStore} still lives only in memory, so it does not survive a
- * JVM restart. For durable resume across restarts, back this with a file or database by
- * implementing {@link TusURLStore}.
+ * <p>The fingerprint-to-URL store that makes resuming work is
+ * {@link me.ejoaliaj.spring_boot_tus_seaweedfs.service.DatabaseTusURLStore}, a component in
+ * its own right. It replaced a {@code TusURLMemoryStore} bean, which lost every in-flight
+ * upload URL on restart.
  */
 @Configuration
 public class TusClientConfig {
 
-    @Bean
-    public TusURLStore tusUrlStore() {
-        return new TusURLMemoryStore();
+    /**
+     * Without this, Java's HTTP stack silently downgrades a redirected POST to a GET, which
+     * would turn upload creation into a no-op. It is a global property, so set it once at
+     * startup rather than on every upload.
+     */
+    @PostConstruct
+    void enableStrictPostRedirect() {
+        System.setProperty("http.strictPostRedirect", "true");
     }
 }

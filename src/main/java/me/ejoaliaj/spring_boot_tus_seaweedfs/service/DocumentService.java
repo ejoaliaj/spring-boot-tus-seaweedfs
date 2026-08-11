@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import me.ejoaliaj.spring_boot_tus_seaweedfs.domain.Document;
+import me.ejoaliaj.spring_boot_tus_seaweedfs.domain.DocumentStatus;
 import me.ejoaliaj.spring_boot_tus_seaweedfs.repository.DocumentRepository;
 
 /**
@@ -44,6 +45,32 @@ public class DocumentService {
         Document saved = repository.save(document);
         log.info("Document created: id={} filename={}", saved.getId(), filename);
         return saved;
+    }
+
+    /**
+     * The record to attach an upload of {@code contentHash} to: the still-PENDING one for
+     * those exact bytes if a previous attempt left one behind, otherwise a new record.
+     *
+     * <p>This is what keeps resuming coherent. The tus resume key is the content hash, so a
+     * retried upload of the same file resumes the tus upload the first attempt created — and
+     * that upload carries the <em>first</em> attempt's {@code documentId} in its metadata,
+     * which is what {@code post-finish} will mark READY. Minting a fresh record per attempt
+     * would strand it: the caller holds an id that never leaves PENDING, while a different
+     * row goes READY.
+     *
+     * <p>A PENDING record is only ever reused, never a READY one, so re-uploading a file that
+     * already completed still produces a separate record. Reuse keeps the original title and
+     * filename.
+     */
+    @Transactional
+    public Document forContent(String title, String filename, String contentType, String contentHash) {
+        return repository.findFirstByContentHashAndStatus(contentHash, DocumentStatus.PENDING)
+                .map(existing -> {
+                    log.info("Resuming into existing pending document: id={} filename={}",
+                            existing.getId(), existing.getFilename());
+                    return existing;
+                })
+                .orElseGet(() -> create(title, filename, contentType, contentHash));
     }
 
     @Transactional(readOnly = true)
