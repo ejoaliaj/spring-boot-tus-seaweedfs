@@ -1,5 +1,30 @@
+server:
+  port: ${SERVER_PORT:8082}
+
 spring:
   application:
     name: spring-boot-tus-seaweedfs
-server:
-  port: 8082
+  # Dev database (in-memory H2). For production, add the postgres driver and point these
+  # at your server, e.g. jdbc:postgresql://db:5432/uploads with dialect auto-detected.
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:h2:mem:uploads;DB_CLOSE_DELAY=-1}
+    username: ${SPRING_DATASOURCE_USERNAME:sa}
+    password: ${SPRING_DATASOURCE_PASSWORD:}
+  jpa:
+    hibernate:
+      ddl-auto: ${SPRING_JPA_DDL_AUTO:update}
+    open-in-view: false
+  h2:
+    console:
+      enabled: true
+  servlet:
+    multipart:
+      max-file-size: 300MB
+      max-request-size: 300MB
+
+# Path B settings. Must stay in sync with the tusd flags in docker-compose.yml.
+tus:
+  # Matches tusd -s3-object-prefix; used to build the stored S3 key in the post-finish hook.
+  s3-object-prefix: ${TUS_S3_OBJECT_PREFIX:uploads/}
+  # tusd upload-creation endpoint
+  server-url: ${TUS_SERVER_URL:http://localhost:8080/files/}

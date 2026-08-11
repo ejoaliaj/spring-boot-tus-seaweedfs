@@ -1,0 +1,97 @@
+# Path B: the browser talks the tus protocol directly to tusd; tusd streams bytes
+# into SeaweedFS over S3; Spring only handles auth + completion via tusd HTTP hooks.
+#
+#   Browser (tus-js-client)  --tus-->  tusd :8080  --S3-->  SeaweedFS :8333
+#                                         |
+#                                         '--HTTP hooks-->  Spring app :8082
+#
+# Start with:  docker compose up --build
+# Demo page:   http://localhost:8082/    (uploads go to http://localhost:8080/files/)
+name: tus-seaweedfs
+
+services:
+  # --- Object storage with an S3-compatible gateway on :8333 ------------------
+  seaweedfs:
+    image: chrislusf/seaweedfs:4.39
+    command: >-
+      server -dir=/data -ip=seaweedfs -s3
+      -s3.config=/etc/seaweedfs/s3.json
+      -master.volumeSizeLimitMB=1024
+    ports:
+      - "8333:8333"   # S3 API
+      - "8888:8888"   # Filer (handy for browsing stored files)
+      - "9333:9333"   # Master UI
+    volumes:
+      - ./docker/seaweedfs/s3.json:/etc/seaweedfs/s3.json:ro
+      - seaweedfs-data:/data
+
+  # --- One-shot: create the bucket tusd will write into -----------------------
+  createbucket:
+    image: amazon/aws-cli:2.15.30
+    depends_on:
+      - seaweedfs
+    environment:
+      AWS_ACCESS_KEY_ID: tusd-access-key
+      AWS_SECRET_ACCESS_KEY: tusd-secret-key
+      AWS_REGION: us-east-1
+    entrypoint: ["/bin/sh", "-c"]
+    # $$ escapes compose interpolation so the shell (not compose) expands it.
+    command:
+      - |
+        for i in $$(seq 1 30); do
+          if aws --endpoint-url http://seaweedfs:8333 s3 mb s3://tus-uploads 2>/dev/null; then
+            echo "bucket created"; exit 0
+          fi
+          if aws --endpoint-url http://seaweedfs:8333 s3 ls s3://tus-uploads >/dev/null 2>&1; then
+            echo "bucket already exists"; exit 0
+          fi
+          echo "waiting for seaweedfs s3 gateway..."; sleep 2
+        done
+        echo "gave up waiting for seaweedfs"; exit 1
+    restart: "no"
+
+  # --- The tus server: speaks the resumable protocol, stores to S3 ------------
+  tusd:
+    image: tusproject/tusd:v2.10.0
+    depends_on:
+      - seaweedfs
+      - createbucket
+      - app
+    environment:
+      AWS_ACCESS_KEY_ID: tusd-access-key
+      AWS_SECRET_ACCESS_KEY: tusd-secret-key
+      AWS_REGION: us-east-1
+    command:
+      - "-host=0.0.0.0"
+      - "-port=8080"
+      - "-base-path=/files/"
+      - "-s3-bucket=tus-uploads"
+      - "-s3-endpoint=http://seaweedfs:8333"
+      - "-s3-object-prefix=uploads/"
+      # Defaults to the app container. To debug the app in your IDE (running on the host),
+      # start with:  TUS_HOOKS_URL=http://host.docker.internal:8082/tus/hooks docker compose up
+      # (and stop the `app` container so it doesn't also grab the hooks / port 8082).
+      - "-hooks-http=${TUS_HOOKS_URL:-http://app:8082/tus/hooks}"
+      - "-hooks-http-forward-headers=Authorization"
+      - "-hooks-enabled-events=pre-create,post-finish,post-terminate"
+    extra_hosts:
+      # Lets the container reach the host's IDE-debugged app via host.docker.internal (portable to Linux too).
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "8080:8080"   # browsers upload here
+
+  # --- Spring app: auth + completion hooks (and serves the demo page) ---------
+  app:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    environment:
+      SERVER_PORT: "8082"
+      TUS_S3_OBJECT_PREFIX: "uploads/"
+      # Used only by the server-to-server UploadService; reaches tusd over the compose network.
+      TUS_SERVER_URL: "http://tusd:8080/files/"
+    ports:
+      - "8082:8082"
+
+volumes:
+  seaweedfs-data:

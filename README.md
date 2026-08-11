@@ -28,7 +28,7 @@ To enable this backend, you must supply the corresponding access credentials and
 set AWS_ACCESS_KEY_ID=admin
 set AWS_SECRET_ACCESS_KEY=secret
 set AWS_REGION=us-east-1
-tusd.exe -s3-bucket=my-bucket -s3-endpoint=http://10.12.1.19:8333
+tusd.exe -s3-bucket=my-bucket -s3-endpoint=http://10.12.1.19:8333 -hooks-http=http://localhost:8082/tus/hooks -hooks-http-forward-headers=Authorization -hooks-enabled-events=pre-create,post-finish,post-terminate
 
 ```
 Credentials can also be loaded from a shared credentials file (~/.aws/credentials) as described in the AWS SDK for Go. You still need to declare the AWS_REGION value which isn’t conventionally associated with credentials.

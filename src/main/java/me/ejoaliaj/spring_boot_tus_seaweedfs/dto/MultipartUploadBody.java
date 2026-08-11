@@ -14,4 +14,5 @@ public class MultipartUploadBody {
 
     private String fileName;
 
+    private String title;
 }
